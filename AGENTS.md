@@ -33,6 +33,10 @@ workspace (`tndm-workspace/knowledge/`).
   memories): no other agent or human can see it.
 - **Agent-friendliness:** suggest repo improvements for future agents
   proactively.
+- **Review your own diff before a reviewer does:** same bar as the reviewer,
+  no nits; for a fix, ask what it breaks. Fix everything a round raised, then
+  request ONE re-review for the batch, and never on a commit whose checks are
+  not green.
 - **The pre-commit hook is mandatory:** `git config core.hooksPath .githooks`
   once per clone; never `--no-verify`, `-n` or a hooksPath override; fix what
   it reports and commit again.
