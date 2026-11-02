@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# pre-commit: the lint gate for this site (AGENTS.md, Conventions). The repo
+# has no CI, so this hook is the only check before Cloudflare builds it.
+#
+# Runs only for the parts the commit touches (deletions, renames and config
+# changes included):
+#   *.ts *.tsx *.mts *.js *.jsx *.mjs   eslint on the staged files, tsc --noEmit
+#   tsconfig/eslint/next/package        eslint on every tracked source, tsc
+#   src/ public/ scripts/               scripts/check-type-rules.mjs
+# It checks, it never rewrites a file: on a failure it prints the command
+# that fixes it. A missing tool is a failure, not a pass. It refuses when a
+# check would read files that are not what is being committed (unstaged
+# edits, untracked files). Never bypass it (--no-verify, -n, a core.hooksPath
+# override): fix what it reports and commit again.
+#
+# Enable once per clone: git config core.hooksPath .githooks
+# Bash 3.2 compatible. Kept identical in aimformat-landing and tndm-landing.
+# Paths with a newline, tab, quote or backslash in their name are not handled.
+set -u
+
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+gitq() { git -c core.quotePath=false "$@"; }   # unquoted non-ASCII names
+# --no-renames: a moved file shows as a deletion plus an addition, so the old
+# path still triggers the checks of the tree it left.
+changed=$(gitq diff --cached --no-renames --name-only --diff-filter=ACMRD)   # triggers
+staged=$(gitq diff --cached --no-renames --name-only --diff-filter=ACMR)     # tool arguments
+[ -n "$changed" ] || exit 0
+# Files whose working copy is not what is being committed. The checks read
+# the working tree, so they only vouch for this commit when none of these is
+# something they read.
+diffs=$( { gitq diff --no-renames --name-only; gitq ls-files --others --exclude-standard; } | sort -u)
+# The tools below must not inherit the commit's git environment.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+
+fail=0
+report() { # report <what failed> <output> <fix>
+  fail=1
+  printf '\n✗ %s\n' "$1" >&2
+  [ -n "$2" ] && printf '%s\n' "$2" | tail -40 | sed 's/^/    /' >&2
+  [ -n "$3" ] && printf '  fix: %s\n' "$3" >&2
+}
+check() { # check <label> <fix> cmd...
+  local label=$1 fix=$2 out
+  shift 2
+  out=$("$@" 2>&1) || report "$label" "$out" "$fix"
+}
+quote() { local a out=""; for a in "$@"; do out="$out $(printf '%q' "$a")"; done; printf '%s' "${out# }"; }
+has() { # has <list> <path>: exact line match
+  printf '%s\n' "$1" | grep -Fxq -- "$2"
+}
+
+# --- what the commit touches -----------------------------------------------
+code=0 full=0 typerules=0
+while IFS= read -r f; do
+  case "$f" in
+    .next/* | out/* | build/* | .open-next/* | .wrangler/* | node_modules/*) ;;
+    tsconfig*.json | eslint.config.* | next.config.* | package.json | package-lock.json)
+      code=1; full=1 ;;
+    *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs) code=1 ;;
+  esac
+  case "$f" in src/* | public/* | scripts/*) typerules=1 ;; esac
+done <<EOF
+$changed
+EOF
+[ $code -eq 1 ] || [ $typerules -eq 1 ] || exit 0
+
+lintable=()
+while IFS= read -r f; do
+  case "$f" in
+    .next/* | out/* | build/* | .open-next/* | .wrangler/* | node_modules/*) ;;
+    *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs) lintable+=("$f") ;;
+  esac
+done <<EOF
+$staged
+EOF
+
+# --- refuse when a check would read something other than the commit -------
+mismatch=""
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  hit=0
+  case "$f" in
+    .next/* | out/* | build/* | .open-next/* | .wrangler/*) ;;
+    # tsc reads every source (and imported .js), eslint and tsc read their config
+    *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs | tsconfig*.json | \
+    eslint.config.* | next.config.* | package.json | package-lock.json)
+      [ $code -eq 1 ] && hit=1 ;;
+  esac
+  case "$f" in src/* | public/* | scripts/*) [ $typerules -eq 1 ] && hit=1 ;; esac
+  [ $hit -eq 1 ] && mismatch="$mismatch
+  $f"
+done <<EOF
+$diffs
+EOF
+if [ -n "$mismatch" ]; then
+  printf '\n✗ these files are not what you are committing, and a check would read them:%s\n' "$mismatch" >&2
+  printf '  If they are your own edits, stage them (or commit them first).\n' >&2
+  printf '  If they are not yours (someone else'"'"'s work in a shared checkout), do not\n' >&2
+  printf '  stage, stash or discard them: commit from your own worktree, or ask.\n' >&2
+  printf '\npre-commit: blocked. Never --no-verify.\n' >&2
+  exit 1
+fi
+
+need_node() { # node_modules/.bin scripts need node on PATH
+  local d
+  command -v node >/dev/null 2>&1 && return 0
+  for d in ${HOME:+"$HOME/.local/share/fnm/aliases/default/bin"} /opt/homebrew/bin /usr/local/bin; do
+    [ -x "$d/node" ] && { PATH="$d:$PATH"; export PATH; return 0; }
+  done
+  return 1
+}
+
+nb="$root/node_modules/.bin"
+if ! need_node; then
+  report "node not found" "" "install node or put it on PATH"
+elif [ ! -x "$nb/eslint" ] || [ ! -x "$nb/tsc" ]; then
+  report "node_modules incomplete" "" "npm ci"
+else
+  if [ $code -eq 1 ]; then
+    if [ $full -eq 1 ]; then
+      # every tracked source, not `eslint .`, which would also lint build output
+      tracked=()
+      while IFS= read -r f; do [ -n "$f" ] && tracked+=("$f"); done <<EOF
+$(gitq ls-files -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.jsx' '*.mjs' '*.cjs')
+EOF
+      [ ${#tracked[@]} -gt 0 ] && check "eslint" "npx eslint --fix <the files above>" \
+        "$nb/eslint" --no-warn-ignored "${tracked[@]}"
+    elif [ ${#lintable[@]} -gt 0 ]; then
+      check "eslint" "npx eslint --fix $(quote "${lintable[@]}")" \
+        "$nb/eslint" --no-warn-ignored "${lintable[@]}"
+    fi
+    # Stale Next.js route types under .next/ would fail tsc on a route removal.
+    [ -d .next/types ] && [ -x "$nb/next" ] && "$nb/next" typegen >/dev/null 2>&1
+    check "tsc" "fix the type errors above (npx tsc --noEmit)" "$nb/tsc" --noEmit
+  fi
+  if [ $typerules -eq 1 ]; then
+    check "type rules (scripts/check-type-rules.mjs)" "fix the listed lines" \
+      node scripts/check-type-rules.mjs
+  fi
+fi
+
+if [ $fail -ne 0 ]; then
+  printf '\npre-commit: blocked. Fix the above, re-stage, commit again. Never --no-verify.\n' >&2
+  exit 1
+fi
+exit 0

@@ -24,12 +24,21 @@ workspace (`tndm-workspace/knowledge/`).
 
 - **Packages:** web-search the latest stable version first, then install/pin
   that exact version (`npm install <name>@<version>`). Never from memory.
-- **Plan before implementing** anything non-trivial; confirm when interactive.
+- **Plan before implementing** anything non-trivial; before implementing, have
+  the other vendor's strongest model review the plan (Codex for a Claude
+  agent's plan, Claude for a Codex agent's); confirm when interactive.
 - **Memory:** this repo has no `docs/` memory tiers (placeholder-scale);
   durable decisions about the site go in the workspace log, technical
-  format decisions in `aimformat`.
+  format decisions in `aimformat`; never an agent's private memory store (Claude Code's per-user memory, Codex
+  memories): no other agent or human can see it.
 - **Agent-friendliness:** suggest repo improvements for future agents
   proactively.
+- **The pre-commit hook is mandatory:** `git config core.hooksPath .githooks`
+  once per clone; never `--no-verify`, `-n` or a hooksPath override; fix what
+  it reports and commit again.
+- **Report the decisions you made without the maintainer:** unattended work
+  keeps a decision | why | where table as it goes and repeats it at the top of
+  the final report, unasked.
 - **Prefer the right design over a backward-compatible workaround.** When
   requirements expose a weak design, refactor or replace it rather than add
   shims, parallel paths, or hacks. How far that licence runs is a per-repo
