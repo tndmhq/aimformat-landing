@@ -24,7 +24,9 @@
 # cause may be outside this deploy (a Cloudflare incident, the runner being
 # blocked), or this commit's smoke test may expect something the earlier
 # versions lack: it stops on the last version tried and says so. It never puts
-# back a version that failed the smoke test.
+# back a version that failed the smoke test, in this run or an earlier one: a
+# deployment whose message starts "auto-rollback:" (written by this script)
+# marks the version deployed just before it as failed.
 #
 # Needs: WORKER (the Worker's name), SITE (the production origin),
 # CLOUDFLARE_API_TOKEN (Workers Scripts: Edit), CLOUDFLARE_ACCOUNT_ID,
@@ -81,7 +83,7 @@ fi
 check="Workers Builds: $WORKER"
 query=$(jq -rn --arg c "$check" '$c | @uri')
 latest_check() {
-  gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$query&filter=all" \
+  timeout 30 gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$query&filter=all" \
     --jq '[.check_runs[]] | sort_by(.started_at) | last // {} | {status, conclusion, started_at, summary: .output.summary}'
 }
 version="" live=0 misses=0
@@ -145,6 +147,10 @@ while [ "$SECONDS" -lt "$deadline" ]; do
   if jq -e --arg v "$v" 'any(.[]; any(.versions[]; .version_id == $v))' <<<"$list" >/dev/null; then
     version=$v
     if jq -e --arg v "$v" '(map(any(.versions[]; .version_id == $v)) | rindex(true)) as $i | $i != null and $i < (length - 1)' <<<"$list" >/dev/null; then
+      if jq -e '(.[-1].annotations["workers/message"] // "") | startswith("auto-rollback:")' <<<"$list" >/dev/null; then
+        echo "::error::$version ($sha7) was replaced by an auto-rollback since it deployed: production is not on this commit, see that run and the dashboard"
+        exit 1
+      fi
       echo "::notice::$version ($sha7) was already replaced by a newer deployment, whose own run smokes it"
       exit 0
     fi
@@ -175,9 +181,17 @@ if ! list=$(retry wr deployments list --json); then
   echo "::error::smoke failed on $version and the deployments list could not be read: NO ROLLBACK happened, check the dashboard now"
   exit 1
 fi
+# Candidates: earlier versions that were alone at 100%, newest first, at most
+# two, leaving out any version an earlier auto-rollback took out (the one
+# deployed just before an "auto-rollback:" deployment).
 if ! candidates=$(jq -r --arg v "$version" '
-  [.[] | select((.versions | length) == 1 and .versions[0].percentage == 100)
-       | .versions[0].version_id | select(. != $v)]
+  . as $d
+  | [range(1; length) as $i
+     | select(($d[$i].annotations["workers/message"] // "") | startswith("auto-rollback:"))
+     | $d[$i - 1].versions[].version_id
+     | select(. != $d[$i].versions[0].version_id)] as $bad
+  | [.[] | select((.versions | length) == 1 and .versions[0].percentage == 100)
+         | .versions[0].version_id | select(. != $v and (IN($bad[]) | not))]
   | reverse | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)
   | .[:2] | .[]' <<<"$list"); then
   echo "::error::smoke failed on $version and the deployments list could not be parsed: NO ROLLBACK happened, check the dashboard now"
