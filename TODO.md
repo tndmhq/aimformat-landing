@@ -41,3 +41,18 @@ Deferred deliberately; revisit before (or at) launch.
   ("PDF read-only", DOCX row). Consider adding a "bespoke AST / ProseMirror JSON"
   row — the substrate chapter already argues against that approach and it's the actual incumbent in
   AI editors. Parked pending discussion.
+
+## Deferred PR review findings
+
+### P2/P3
+
+- 2026-12-15, aimformat-landing#17, P2, `open-next.config.ts:4`: every page, `/sitemap.xml`,
+  `/robots.txt` and the icons are still rendered inside the Worker on each request.
+  `defineCloudflareConfig()` means `incrementalCache: "dummy"` with cache interception
+  off, so the prerendered pages are never served. This is the same mechanism that made the
+  share cards draw per request; pages are cheap enough today (the smoke test passes on
+  Workers Free), but the CPU cost per page was never measured. Fix: the
+  static-assets incremental cache plus `enableCacheInterception: true`, smoke-tested on a
+  preview. The deploy path then has to populate the cache (`opennextjs-cloudflare deploy`,
+  a Workers Builds setting); check how first. Found by Fable reviewing the PR, standing in
+  for Codex.

@@ -20,7 +20,7 @@
  * `--concurrency` requests in flight. It fails unless every page answers 200
  * with its content type, and every image answers 200 image/png, 1200x630,
  * under 1 MB, served as a static file (no x-opennext header, so the Worker
- * never ran). Each page must carry absolute og:image and twitter:image URLs on
+ * never ran; HTML pages must carry that header, or the check means nothing). Each page must carry absolute og:image and twitter:image URLs on
  * the canonical origin, twitter:card summary_large_image, og:image:width and
  * height, and an og:title that names the brand.
  *
@@ -138,6 +138,11 @@ function checkPage(path, r) {
   if (r.status !== 200) return describe(r);
   const type = r.headers.get("content-type") ?? "";
   if (!type.startsWith(want)) return `content type ${type || "none"}, expected ${want}`;
+  // The positive control for checkImage: if pages stop carrying the header
+  // (poweredByHeader off, a cache in front), its absence on an image no
+  // longer proves the Worker was skipped, so fail and rethink the check.
+  if (want === "text/html" && !r.headers.has("x-opennext"))
+    return "no x-opennext header, so the static-file check on images proves nothing: update smoke.mjs";
   return null;
 }
 

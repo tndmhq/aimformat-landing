@@ -16,7 +16,10 @@
  *   - a PNG under public/og/ is missing, extra, or not the one in the manifest;
  *   - a code-generated image route exists under src/app (opengraph-image,
  *     twitter-image, icon or apple-icon as .js/.ts/.tsx...): Next would draw
- *     it inside the Worker.
+ *     it inside the Worker;
+ *   - a source file under src/ imports next/og, @vercel/og or the renderer in
+ *     scripts/og/ (eslint bans the same, but `next build` does not lint, so
+ *     this is the check the Cloudflare build itself runs).
  * It draws nothing and needs no dependency, so the Cloudflare build stays
  * free of the renderer. Kept identical in aimformat-landing and tndm-landing.
  */
@@ -64,6 +67,21 @@ function imageRoutes(dir) {
   return found;
 }
 
+const SOURCE = /\.(js|jsx|ts|tsx|mjs|cjs|mts|cts)$/;
+// An import, dynamic import or require of a drawing module.
+const DRAWING_IMPORT =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](next\/og|@vercel\/og|[^"']*scripts\/og(?:\/[^"']*)?)["']/;
+
+function sources(dir) {
+  const found = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) found.push(...sources(p));
+    else if (SOURCE.test(name)) found.push(p);
+  }
+  return found;
+}
+
 function main() {
   const root = process.cwd();
   const problems = [];
@@ -94,12 +112,19 @@ function main() {
     problems.push(
       `${relative(root, p)} draws an image at request time inside the Worker: make it a card in scripts/og/cards.ts`,
     );
+  for (const p of sources(join(root, "src"))) {
+    const m = readFileSync(p, "utf8").match(DRAWING_IMPORT);
+    if (m)
+      problems.push(
+        `${relative(root, p)} imports ${m[1]}: nothing under src/ may draw an image, since it would run in the Worker`,
+      );
+  }
   if (problems.length) {
     console.error("✗ share cards:");
     for (const p of problems) console.error(`  ${p}`);
     process.exit(1);
   }
-  console.log("✓ share cards: committed PNGs match their inputs; no request-time image routes");
+  console.log("✓ share cards: committed PNGs match their inputs; nothing under src/ draws an image");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
