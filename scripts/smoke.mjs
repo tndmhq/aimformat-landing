@@ -207,12 +207,15 @@ async function main() {
   const pages = new Set(SITE.extraPaths);
   if (sitemap.status !== 200) fail("/sitemap.xml", describe(sitemap));
   else {
+    let listed = 0;
     for (const [, loc] of sitemap.body.toString("utf8").matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) {
       const u = decode(loc);
       const p = canonicalPath(u);
       if (p === null) fail("/sitemap.xml", `${u} is not on ${SITE.origin}`);
       else pages.add(p === "" ? "/" : p);
+      listed++;
     }
+    if (listed === 0) fail("/sitemap.xml", "lists no pages");
   }
   const pageList = [...pages];
 

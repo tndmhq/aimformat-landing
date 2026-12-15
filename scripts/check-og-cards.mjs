@@ -105,7 +105,8 @@ function main() {
     }
     if (existsSync(join(root, OG_DIR))) {
       for (const f of readdirSync(join(root, OG_DIR)))
-        if (!expected.has(f)) problems.push(`${OG_DIR}/${f} is not in ${MANIFEST}: run \`npm run og\``);
+        // Dotfiles (Finder's .DS_Store) are gitignored and never deployed.
+        if (!f.startsWith(".") && !expected.has(f)) problems.push(`${OG_DIR}/${f} is not in ${MANIFEST}: run \`npm run og\``);
     }
   }
   for (const p of imageRoutes(join(root, "src", "app")))
