@@ -109,8 +109,7 @@ src/
 Hosted on Cloudflare Workers via the [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare)
 adapter. (Next.js 16 with a Node-runtime API route isn't a fit for static export or the
 older Pages/`next-on-pages` edge path; OpenNext on Workers is the supported route.) Live at
-[aimformat.com](https://aimformat.com): Worker `aimformat-landing`, Cloudflare account
-`luca.campanella1@gmail.com`.
+[aimformat.com](https://aimformat.com): Worker `aimformat-landing`.
 
 How it deploys: push to `main`. This repo is connected to Cloudflare Workers Builds,
 so every push to `main` auto-builds and deploys (it runs `npx opennextjs-cloudflare build`,
