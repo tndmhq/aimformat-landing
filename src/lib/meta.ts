@@ -25,6 +25,10 @@ export function pageMeta(o: {
   description: string;
   path: string;
 }): Metadata {
+  // Link previews carry the tab title, brand included: Next's ".aim: %s"
+  // template does not reach og:title or twitter:title, and a preview that
+  // read only "Editors" would not say what it is about.
+  const shareTitle = `.aim: ${o.title}`;
   return {
     title: o.title,
     description: o.description,
@@ -32,13 +36,13 @@ export function pageMeta(o: {
     openGraph: {
       type: "website",
       siteName: ".aim",
-      title: o.title,
+      title: shareTitle,
       description: o.description,
       url: o.path,
     },
     twitter: {
       card: "summary_large_image",
-      title: o.title,
+      title: shareTitle,
       description: o.description,
     },
   };
