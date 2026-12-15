@@ -135,14 +135,33 @@ after every deploy:
 
 ```bash
 npm run smoke -- <the PR's Preview URL>   # before merging
-npm run smoke -- https://aimformat.com    # once the deploy shows in Deployments
+npm run smoke -- https://aimformat.com    # after a deploy: GitHub Actions runs this for you
 ```
 
-At the first failure, roll back: dashboard, `aimformat-landing`, Deployments,
-the previous version's row menu, Rollback (instant). Then revert the merge on
-`main`, so the next push does not deploy it again. Preview URLs are on in the
-dashboard and in [`wrangler.jsonc`](wrangler.jsonc) (`preview_urls`), which
-`wrangler deploy` re-applies on every deploy.
+**After every push to `main`, GitHub Actions guards production**
+([`.github/workflows/after-deploy.yml`](.github/workflows/after-deploy.yml),
+[`scripts/after-deploy.sh`](scripts/after-deploy.sh)). It waits for the
+Workers Builds check on the commit and for that version to be the active
+deployment at 100%, gives the rollout a minute, runs the smoke test against
+https://aimformat.com, and at the first failure rolls back with `wrangler rollback`, trying
+the earlier versions newest first (at most two) until one passes the smoke
+test. If neither does, it stops on the last one tried and says so: the cause
+may be outside the deploy, or the new smoke test may expect something the
+earlier versions lack. A red "After deploy" run means production was rolled
+back, or needs a look; GitHub emails the pusher. After a rollback, revert the
+merge on `main`, or the next push deploys it again. To prove the Cloudflare
+token can still read the deployments, run the workflow by hand with mode
+`check` (its Edit permission is first used by a real rollback). It reads the
+secrets `CLOUDFLARE_API_TOKEN` (an API token with Workers Scripts: Edit on the
+account, no expiry) and `CLOUDFLARE_ACCOUNT_ID`.
+
+To roll back by hand: dashboard, `aimformat-landing`, Deployments, the previous
+version's row menu, Rollback (instant), then revert the merge on `main`. When
+you smoke production yourself, wait until Deployments shows the new version
+as the active deployment at 100%, plus a minute: during a rollout some
+requests still reach the previous version, which can make a good deploy fail.
+Preview URLs are on in the dashboard and in [`wrangler.jsonc`](wrangler.jsonc)
+(`preview_urls`), which `wrangler deploy` re-applies on every deploy.
 
 One-time for manual deploys: Node 20+, `npm install`, and `npx wrangler login` (browser OAuth;
 token stored in `~/.wrangler`, auto-refreshes). Workers Builds wiring, if it ever needs redoing:
