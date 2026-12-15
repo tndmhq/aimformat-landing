@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-type-rules.mjs && node scripts/embed-og-font.mjs --check && next build",
+    "build": "node scripts/check-type-rules.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "check:type": "node scripts/check-type-rules.mjs",

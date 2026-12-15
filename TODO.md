@@ -5,8 +5,7 @@ Deferred deliberately; revisit before (or at) launch.
 ## Before sharing widely
 - [x] **OG image.** Done (2026-07-08). `src/app/opengraph-image.tsx` renders a
   letterpress card in the site palette via `next/og` (shared renderer in
-  `src/lib/og.tsx`; the font is embedded by `scripts/embed-og-font.mjs` from
-  `public/og-fonts/`, since the Worker has no filesystem). Next wires
+  `src/lib/og.tsx`; brand fonts vendored under `public/og-fonts/`). Next wires
   it into `og:image` automatically; Twitter uses it via the `og:image` fallback
   for `summary_large_image`. Metadata/canonical URL also moved to `aimformat.com`.
 - [ ] **Buttondown.** Create the list, set `BUTTONDOWN_API_KEY` as a **Cloudflare
