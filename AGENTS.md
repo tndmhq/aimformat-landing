@@ -28,10 +28,13 @@ workspace (`tndm-workspace/knowledge/`).
 - **Smoke on Cloudflare before a merge and after every deploy** (maintainer,
   2026-12-15). A PR merges only after a clean Codex pass and
   `npm run smoke -- <the Preview URL of the PR's head commit>` passing, with
-  the output pasted in the PR. After the merge, once the deploy shows in the
-  dashboard's Deployments list, run `npm run smoke -- https://aimformat.com`
-  and roll back in the dashboard at the first failure (README, Deployment).
-  Merge only while someone can roll back (dashboard access, or
+  the output pasted in the PR. After the merge, the "After deploy" GitHub
+  Action smokes https://aimformat.com once the new version is active at 100%
+  and rolls back at the first failure (README, Deployment): watch it go
+  green, and on a red run read its log, check the dashboard and revert the
+  merge on `main`. Smoking production by hand works too, but only once
+  Deployments shows the new version active at 100%, plus a minute. Merge only
+  while someone can also roll back by hand (dashboard access, or
   `npx wrangler whoami` working). `npm run preview` enforces no CPU limit and
   proves nothing about it.
 

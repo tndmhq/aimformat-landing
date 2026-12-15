@@ -1,0 +1,48 @@
+# The production guard: after every push to main, wait for Cloudflare's deploy
+# of that commit, smoke-test production, and roll back to the previous version
+# at the first failure (scripts/after-deploy.sh). A red run means production was
+# rolled back or needs a look; GitHub emails the pusher.
+#
+# Run it by hand (Actions, "After deploy", Run workflow) with mode "check" to
+# prove the Cloudflare token still works.
+name: After deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check: only test the Cloudflare token. guard: wait for the latest commit's deploy, smoke it, roll back on failure."
+        type: choice
+        options: [check, guard]
+        default: check
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: after-deploy
+  cancel-in-progress: false
+
+jobs:
+  after-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Per-repo values; the rest of this file matches the other landing repo.
+      WORKER: aimformat-landing
+      SITE: https://aimformat.com
+      MODE: ${{ inputs.mode || 'guard' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/after-deploy.sh "$MODE"
