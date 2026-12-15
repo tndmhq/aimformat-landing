@@ -146,8 +146,9 @@ Workers Builds check on the commit and for that version to be the active
 deployment at 100%, gives the rollout a minute, runs the smoke test against
 https://aimformat.com, and at the first failure rolls back with `wrangler rollback`, trying
 the earlier versions newest first (at most two) until one passes the smoke
-test; if none does, the cause is probably outside the deploy, so it puts the
-new version back. A red "After deploy" run means production was rolled
+test. If neither does, it stops on the last one tried and says so: the cause
+may be outside the deploy, or the new smoke test may expect something the
+earlier versions lack. A red "After deploy" run means production was rolled
 back, or needs a look; GitHub emails the pusher. After a rollback, revert the
 merge on `main`, or the next push deploys it again. To prove the Cloudflare
 token can still read the deployments, run the workflow by hand with mode

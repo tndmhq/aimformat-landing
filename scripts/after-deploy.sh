@@ -20,9 +20,11 @@
 # previous version and fail for no fault of the new one.
 #
 # A rollback must land on something that works, so it tries the earlier
-# versions newest first, at most two, and smokes each. If none passes, the
-# failure is probably not this deploy's (a Cloudflare incident, or the runner
-# being blocked), so it puts this commit's version back and says so.
+# versions newest first, at most two, and smokes each. If neither passes, the
+# cause may be outside this deploy (a Cloudflare incident, the runner being
+# blocked), or this commit's smoke test may expect something the earlier
+# versions lack: it stops on the last version tried and says so. It never puts
+# back a version that failed the smoke test.
 #
 # Needs: WORKER (the Worker's name), SITE (the production origin),
 # CLOUDFLARE_API_TOKEN (Workers Scripts: Edit), CLOUDFLARE_ACCOUNT_ID,
@@ -34,12 +36,17 @@ set -euo pipefail
 mode=${1:-guard}
 sha7=${GITHUB_SHA:0:7}
 
-wr() { npx --no-install wrangler "$@"; }
-# retry <command...>: three tries, 5 s apart; Cloudflare's API sometimes fails one call.
+wr() { timeout 90 npx --no-install wrangler "$@"; }
+# retry <command...>: three tries, 5 s apart; Cloudflare's API sometimes fails
+# one call. Prints only the successful try's output: wrangler writes to stdout
+# when a call fails, which would corrupt the JSON that follows.
 retry() {
-  local i
+  local i out
   for i in 1 2 3; do
-    "$@" && return 0
+    if out=$("$@"); then
+      printf '%s\n' "$out"
+      return 0
+    fi
     [ "$i" -lt 3 ] && sleep 5
   done
   return 1
@@ -47,10 +54,10 @@ retry() {
 # The active deployment's versions as compact JSON, [{"id":..,"pct":..}].
 active() { retry wr deployments status --json | jq -c '[.versions[] | {id: .version_id, pct: .percentage}]'; }
 only() { printf '[{"id":"%s","pct":100}]' "$1"; }
-# wait_active <version> <tries>: succeeds once <version> serves 100% of requests.
+# wait_active <version> <seconds>: succeeds once <version> serves 100% of requests.
 wait_active() {
-  local now _
-  for _ in $(seq 1 "$2"); do
+  local now deadline=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$deadline" ]; do
     now=$(active) || now=""
     [ "$now" = "$(only "$1")" ] && return 0
     sleep 10
@@ -77,20 +84,30 @@ latest_check() {
   gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$query&filter=all" \
     --jq '[.check_runs[]] | sort_by(.started_at) | last // {} | {status, conclusion, started_at, summary: .output.summary}'
 }
-version="" live=0
-for _ in $(seq 1 150); do # 25 minutes
+version="" live=0 misses=0
+deadline=$((SECONDS + 1200)) # 20 minutes
+while [ "$SECONDS" -lt "$deadline" ]; do
   run=$(latest_check) || run="{}"
   if [ "$(jq -r '.status // ""' <<<"$run")" != completed ]; then
     sleep 10
     continue
   fi
-  conclusion=$(jq -r '.conclusion' <<<"$run")
+  conclusion=$(jq -r '.conclusion // ""' <<<"$run")
   if [ "$conclusion" != success ]; then
+    # In the first two minutes this may still be an earlier branch build of the
+    # same commit; this push's own build has registered by then.
+    if [ "$SECONDS" -lt 120 ]; then
+      sleep 10
+      continue
+    fi
     # wrangler deploy makes the version live before its last steps, so a failed
     # build can still have deployed: smoke whatever went live after it started.
     started=$(jq -r '.started_at // ""' <<<"$run")
-    dep=$(retry wr deployments status --json) || dep="{}"
-    created=$(jq -r '.created_on // ""' <<<"$dep")
+    if ! dep=$(retry wr deployments status --json); then
+      echo "::error::the build of $sha7 ended \"$conclusion\" and the deployments could not be read: check the dashboard"
+      exit 1
+    fi
+    created=$(jq -r '.created_on // ""' <<<"$dep") || created=""
     if [[ -n "$started" && -n "$created" && "$created" > "$started" ]]; then
       version=$(jq -r 'if (.versions | length) == 1 then .versions[0].version_id else "" end' <<<"$dep")
       if [ -z "$version" ]; then
@@ -101,15 +118,30 @@ for _ in $(seq 1 150); do # 25 minutes
       live=1
       break
     fi
-    echo "::notice::the build of $sha7 ended \"$conclusion\" and deployed nothing: production is unchanged"
-    exit 0
+    # Nothing deployed. Production may still run an unsmoked version (an
+    # earlier push's guard cancelled while it waited its turn), so smoke it.
+    if smoke; then
+      echo "::notice::the build of $sha7 ended \"$conclusion\" and deployed nothing; production passes the smoke test"
+      exit 0
+    fi
+    echo "::error::the build of $sha7 ended \"$conclusion\" and deployed nothing, but production fails the smoke test: not rolling back, check the dashboard now"
+    exit 1
   fi
   v=$(jq -r '.summary // ""' <<<"$run" | grep -o 'Version ID: [0-9a-f-]*' | head -1 | cut -d' ' -f3 || true)
   if [ -z "$v" ]; then
     echo "::error::the \"$check\" check on $sha7 names no Version ID: check the dashboard"
     exit 1
   fi
-  list=$(retry wr deployments list --json) || list="[]"
+  if ! list=$(retry wr deployments list --json); then
+    misses=$((misses + 1))
+    if [ "$misses" -ge 5 ]; then
+      echo "::error::the deployments could not be read five times in a row (is CLOUDFLARE_API_TOKEN still valid?); production was not smoked"
+      exit 1
+    fi
+    sleep 10
+    continue
+  fi
+  misses=0
   if jq -e --arg v "$v" 'any(.[]; any(.versions[]; .version_id == $v))' <<<"$list" >/dev/null; then
     version=$v
     if jq -e --arg v "$v" '(map(any(.versions[]; .version_id == $v)) | rindex(true)) as $i | $i != null and $i < (length - 1)' <<<"$list" >/dev/null; then
@@ -125,7 +157,7 @@ for _ in $(seq 1 150); do # 25 minutes
   sleep 10
 done
 if [ "$live" != 1 ]; then
-  echo "::error::$sha7 is not serving 100% of production after 25 minutes (version: ${version:-unknown}); not smoking, not rolling back"
+  echo "::error::$sha7 is not serving 100% of production after 20 minutes (version: ${version:-unknown}); not smoking, not rolling back"
   exit 1
 fi
 echo "$sha7 is live as $version"
@@ -137,33 +169,42 @@ if smoke; then
   exit 0
 fi
 
-# 3. Roll back, unless something else has changed production meanwhile.
-now=$(active) || now=""
-if [ "$now" != "$(only "$version")" ]; then
-  echo "::error::smoke failed on $version, but production is not (or no longer known to be) on it alone (${now:-unreadable}): NO ROLLBACK happened, check the dashboard now"
-  exit 1
-fi
+# 3. Roll back to the earlier versions, newest first, checking before each
+#    step that production is still where this run left it.
 if ! list=$(retry wr deployments list --json); then
   echo "::error::smoke failed on $version and the deployments list could not be read: NO ROLLBACK happened, check the dashboard now"
   exit 1
 fi
-candidates=$(jq -r --arg v "$version" '
+if ! candidates=$(jq -r --arg v "$version" '
   [.[] | select((.versions | length) == 1 and .versions[0].percentage == 100)
        | .versions[0].version_id | select(. != $v)]
   | reverse | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)
-  | .[:2] | .[]' <<<"$list")
+  | .[:2] | .[]' <<<"$list"); then
+  echo "::error::smoke failed on $version and the deployments list could not be parsed: NO ROLLBACK happened, check the dashboard now"
+  exit 1
+fi
 if [ -z "$candidates" ]; then
   echo "::error::smoke failed on $version and there is no earlier version to roll back to: check the dashboard now"
   exit 1
 fi
-tried=""
+on=$version tried=""
 for c in $candidates; do
-  echo "Rolling back to $c"
-  if ! retry wr rollback "$c" --message "auto-rollback: smoke failed on $sha7" --yes; then
-    echo "::error::smoke failed on $version and the rollback to $c failed${tried:+ (after trying $tried)}: check the dashboard now"
+  now=$(active) || now=""
+  if [ "$now" != "$(only "$on")" ]; then
+    if [ "$on" = "$version" ]; then
+      echo "::error::smoke failed on $version, but production is not (or no longer known to be) on it alone (${now:-unreadable}): NO ROLLBACK happened, check the dashboard now"
+    else
+      echo "::error::smoke failed on $version and on $on after rolling back to it, and production has changed since (${now:-unreadable}): nothing further done, check the dashboard now"
+    fi
     exit 1
   fi
-  if ! wait_active "$c" 30; then
+  echo "Rolling back to $c"
+  if ! retry wr rollback "$c" --message "auto-rollback: smoke failed on $sha7" --yes; then
+    echo "::error::smoke failed on $version and the rollback to $c failed${tried:+ (after trying$tried)}; production should still be on $on: check the dashboard now"
+    exit 1
+  fi
+  on=$c
+  if ! wait_active "$c" 300; then
     echo "::error::rolled back to $c, but it is not serving 100% after 5 minutes: check the dashboard now"
     exit 1
   fi
@@ -174,12 +215,5 @@ for c in $candidates; do
   fi
   tried="$tried $c"
 done
-
-# 4. The earlier versions fail too: probably not this deploy's fault. Put it back.
-if retry wr rollback "$version" --message "auto-rollback: earlier versions fail too, restoring $sha7" --yes; then
-  restored="restored $version"
-else
-  restored="restoring $version FAILED, production is on the last version tried"
-fi
-echo "::error::the production smoke failed on $version and on the earlier versions tried ($tried ); the cause is probably outside this deploy (a Cloudflare incident, or the runner being blocked); $restored. Check the site and the dashboard now."
+echo "::error::the production smoke failed on $version and on the earlier versions tried ($tried ); production stays on $on. The cause may be outside this deploy (a Cloudflare incident, the runner being blocked), or this commit's smoke test may expect something the earlier versions lack. Check the site and the dashboard now, and deploy the right version from the dashboard."
 exit 1
