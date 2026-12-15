@@ -7,6 +7,8 @@
 #   *.ts *.tsx *.mts *.js *.jsx *.mjs   eslint on the staged files, tsc --noEmit
 #   tsconfig/eslint/next/package        eslint on every tracked source, tsc
 #   src/ public/ scripts/               scripts/check-type-rules.mjs
+#   src/ public/ scripts/ package*      scripts/check-og-cards.mjs (share cards
+#                                       drawn from their current inputs)
 # It checks, it never rewrites a file: on a failure it prints the command
 # that fixes it. A missing tool is a failure, not a pass. It refuses when a
 # check would read files that are not what is being committed (unstaged
@@ -64,6 +66,9 @@ done <<EOF
 $changed
 EOF
 [ $code -eq 1 ] || [ $typerules -eq 1 ] || exit 0
+# The share-card check reads src/, public/, scripts/ and package-lock.json.
+og=0
+{ [ $typerules -eq 1 ] || [ $full -eq 1 ]; } && og=1
 
 lintable=()
 while IFS= read -r f; do
@@ -88,6 +93,7 @@ while IFS= read -r f; do
       [ $code -eq 1 ] && hit=1 ;;
   esac
   case "$f" in src/* | public/* | scripts/*) [ $typerules -eq 1 ] && hit=1 ;; esac
+  case "$f" in src/* | public/* | scripts/* | package-lock.json) [ $og -eq 1 ] && hit=1 ;; esac
   [ $hit -eq 1 ] && mismatch="$mismatch
   $f"
 done <<EOF
@@ -137,6 +143,11 @@ EOF
   if [ $typerules -eq 1 ]; then
     check "type rules (scripts/check-type-rules.mjs)" "fix the listed lines" \
       node scripts/check-type-rules.mjs
+  fi
+  if [ $og -eq 1 ]; then
+    check "share cards (scripts/check-og-cards.mjs)" \
+      "npm run og, then stage public/og/ and src/lib/og-manifest.json" \
+      node scripts/check-og-cards.mjs
   fi
 fi
 

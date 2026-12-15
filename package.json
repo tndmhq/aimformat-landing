@@ -4,10 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-type-rules.mjs && next build",
+    "build": "node scripts/check-type-rules.mjs && node scripts/check-og-cards.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "check:type": "node scripts/check-type-rules.mjs",
+    "check:og": "node scripts/check-og-cards.mjs",
+    "og": "tsx scripts/og/build-cards.tsx",
+    "smoke": "node scripts/smoke.mjs",
     "cf:build": "opennextjs-cloudflare build",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
@@ -34,6 +37,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
     "tailwindcss": "^4",
+    "tsx": "4.23.16",
     "typescript": "^5",
     "wrangler": "^4.108.0"
   }

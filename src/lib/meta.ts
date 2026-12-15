@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-
-/** Canonical origin: metadataBase, sitemap.xml and robots.txt all build on it. */
-export const SITE_URL = "https://aimformat.com";
+import { ogImages, type OgSlug } from "./og";
 
 /**
  * Per-page metadata for subpages.
@@ -15,16 +13,20 @@ export const SITE_URL = "https://aimformat.com";
  *
  * `path` is relative (e.g. "/editors"); it resolves to an absolute URL against
  * the `metadataBase` set in the root layout, and also feeds `rel="canonical"`.
- * Replacing `openGraph` also drops the root's file-based card image, so every
- * page using this helper colocates its own `opengraph-image.tsx` — that file
- * supplies the per-page image, and this object intentionally omits
- * `openGraph.images`.
+ * Replacing `openGraph` also drops the root's card image, so `card` names the
+ * page's own share card (scripts/og/cards.ts); its static PNG goes into both
+ * `openGraph.images` and `twitter.images` (src/lib/og.ts).
  */
 export function pageMeta(o: {
   title: string;
   description: string;
   path: string;
+  card: OgSlug;
 }): Metadata {
+  // Link previews carry the tab title, brand included: Next's ".aim: %s"
+  // template does not reach og:title or twitter:title, and a preview that
+  // read only "Editors" would not say what it is about.
+  const shareTitle = `.aim: ${o.title}`;
   return {
     title: o.title,
     description: o.description,
@@ -32,14 +34,16 @@ export function pageMeta(o: {
     openGraph: {
       type: "website",
       siteName: ".aim",
-      title: o.title,
+      title: shareTitle,
       description: o.description,
       url: o.path,
+      images: ogImages(o.card),
     },
     twitter: {
       card: "summary_large_image",
-      title: o.title,
+      title: shareTitle,
       description: o.description,
+      images: ogImages(o.card),
     },
   };
 }

@@ -8,6 +8,11 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Every uploaded version gets <version>-aimformat-landing.<subdomain>.workers.dev,
+  // where scripts/smoke.mjs tests a branch before it merges. Kept here as well
+  // as in the dashboard: wrangler deploy re-posts this setting, and without the
+  // key it would switch preview URLs off on every deploy.
+  "preview_urls": true,
   "routes": [
     { "pattern": "aimformat.com", "custom_domain": true }
   ]

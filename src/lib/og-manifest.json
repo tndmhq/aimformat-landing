@@ -1,0 +1,20 @@
+{
+  "note": "Written by `npm run og` (scripts/og/build-cards.tsx). Do not edit by hand.",
+  "inputHash": "056b13c09fa8701645e8fbb9bddf80517ae48419bd5fbb02bf38645f09c66cd6",
+  "cards": {
+    "home": {
+      "path": "/og/home.png",
+      "hash": "80652b158dea5dea",
+      "width": 1200,
+      "height": 630,
+      "alt": ".aim: the open document format for the AI era"
+    },
+    "editors": {
+      "path": "/og/editors.png",
+      "hash": "6eeb8027402fbf5a",
+      "width": 1200,
+      "height": 630,
+      "alt": "Where .aim files open: editors and viewers for the open format"
+    }
+  }
+}
