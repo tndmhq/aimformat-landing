@@ -1,7 +1,7 @@
 /**
- * Shared Open Graph / social-preview card renderer ("The Standing Type").
+ * Share-card renderer ("The Standing Type"), run at development time only.
  *
- * One letterpress plate per route: paper ground, an accent-ink rule, a
+ * One letterpress plate per page: paper ground, an accent-ink rule, a
  * Fraunces headline, a quiet eyebrow in the same face, roman (sentence case;
  * tracked-out caps read as generated, an italic accent line reads the same
  * way, and no typewriter face is allowed here or anywhere else, see the
@@ -15,10 +15,12 @@
  * the longest card (a two-line headline over a two-line support line) still
  * clears the frame with air between the rows.
  *
- * Consumed only by `opengraph-image.tsx` route handlers, which run on the
- * Node.js runtime, so reading the vendored fonts off disk is safe. Twitter
- * uses these via its standard `og:image` fallback (card = summary_large_image
- * is set in the page metadata), so no separate `twitter-image` is needed.
+ * Never imported from `src/`: drawing a card costs 0.3 to 1.5 s of CPU, and
+ * the site runs on Cloudflare Workers Free (10 ms per request). On 15 December
+ * 2026 cards drawn at request time took the site down. `npm run og`
+ * (scripts/og/build-cards.tsx) draws every card in `cards.ts` to
+ * `public/og/<slug>.png`, which Cloudflare serves as a static file without
+ * running the Worker. eslint bans `next/og` under `src/`.
  */
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
@@ -26,7 +28,6 @@ import { join } from "node:path";
 import { PALETTE } from "@/lib/palette";
 
 export const OG_SIZE = { width: 1200, height: 630 };
-export const OG_CONTENT_TYPE = "image/png";
 
 const {
   paper: PAPER,
@@ -53,6 +54,7 @@ export type OgContent = {
   domain: string;
 };
 
+/** Run from the repo root (npm scripts are). */
 async function loadFonts() {
   const dir = join(process.cwd(), "public", "og-fonts");
   const fraunces = await readFile(join(dir, "Fraunces-600.ttf"));
@@ -247,7 +249,9 @@ function Card(c: OgContent) {
   );
 }
 
-export async function renderOgImage(content: OgContent) {
+/** Draws one card and returns the PNG bytes. */
+export async function renderCard(content: OgContent): Promise<Buffer> {
   const fonts = await loadFonts();
-  return new ImageResponse(<Card {...content} />, { ...OG_SIZE, fonts });
+  const res = new ImageResponse(<Card {...content} />, { ...OG_SIZE, fonts });
+  return Buffer.from(await res.arrayBuffer());
 }

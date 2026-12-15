@@ -17,6 +17,24 @@ a past employer's batch — "Typewise (YC S22)" is fine; Tndm's own YC plans
 are not. Site copy follows the writing guidelines kept in the private
 workspace (`tndm-workspace/knowledge/`).
 
+## Deploys
+
+- **Nothing heavy runs per request.** The Worker is on Workers Free, 10 ms of
+  CPU per request; past that Cloudflare kills the request, and page requests
+  on the same instance fail with it (outage of 2026-12-15). Images are static
+  files: share cards are drawn by `npm run og` and committed (README, Share
+  cards), and `scripts/check-og-cards.mjs` plus an eslint rule keep `next/og`
+  out of `src/`.
+- **Smoke on Cloudflare before a merge and after every deploy** (maintainer,
+  2026-12-15). A PR merges only after a clean Codex pass and
+  `npm run smoke -- <the Preview URL of the PR's head commit>` passing, with
+  the output pasted in the PR. After the merge, once the deploy shows in the
+  dashboard's Deployments list, run `npm run smoke -- https://aimformat.com`
+  and roll back in the dashboard at the first failure (README, Deployment).
+  Merge only while someone can roll back (dashboard access, or
+  `npx wrangler whoami` working). `npm run preview` enforces no CPU limit and
+  proves nothing about it.
+
 ## Conventions
 
 > **Source of truth: [`tndmhq/aimformat` `AGENTS.md`](https://github.com/tndmhq/aimformat/blob/main/AGENTS.md)

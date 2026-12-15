@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { SITE_URL } from "@/lib/meta";
+import { SITE_URL } from "@/lib/site";
 
 // Every public route. /llms.txt is listed too: it is a real page for agents,
 // and the in-file agent note in every .aim document points at it.

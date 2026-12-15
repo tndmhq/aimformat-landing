@@ -15,6 +15,7 @@ export const metadata = pageMeta({
   description:
     "Where .aim files open: the directory of editors and viewers for the open .aim document format, including Tndm (the flagship review editor, on the web and as a Mac app) and the zero-install tier of any web browser.",
   path: "/editors",
+  card: "editors",
 });
 
 const linkClass = "text-accent underline-offset-4 hover:underline";

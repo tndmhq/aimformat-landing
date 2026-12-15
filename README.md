@@ -51,7 +51,24 @@ npm run build    # production build
 npm run start    # serve the production build
 npm run lint
 npm run check:type   # no monospace, separating dots or section signs
+npm run og           # draw the share cards into public/og/ (commit them)
+npm run smoke -- <url>   # test a deployed version on Cloudflare (see Deployment)
 ```
+
+## Share cards
+
+The image in a link preview is a static PNG in `public/og/`, one per page.
+`npm run og` draws them from `scripts/og/cards.ts` and writes
+`src/lib/og-manifest.json`, which the page metadata reads; both are
+committed. Cloudflare serves the PNGs as plain files, so the Worker never
+draws one. That matters: drawing a card takes up to 1.5 s of CPU, and on the
+Workers Free plan the Worker gets 10 ms per request. On 15 December 2026,
+cards drawn per request took the site down.
+
+To change a card, edit `scripts/og/cards.ts`, run `npm run og`, look at the
+PNG, and commit it with the manifest. `npm run build` and the pre-commit hook
+refuse a card that was not drawn again after a change, and any
+`opengraph-image` route under `src/app`.
 
 ## Newsletter signup
 
@@ -109,6 +126,24 @@ finishes):
 npm run deploy     # opennextjs-cloudflare build + wrangler deploy; live in ~30–60s
 npm run preview    # optional: run the Workers build locally under workerd
 ```
+
+Every pushed branch also builds as a preview version with its own URL,
+`https://<version>-aimformat-landing.<subdomain>.workers.dev`; the Workers
+Builds check on the commit gives the full Preview URL. Preview URLs run on
+Cloudflare with the same CPU limit as production; `npm run preview` does
+not, so passing there proves nothing about CPU. Before merging, and again
+after every deploy:
+
+```bash
+npm run smoke -- <the PR's Preview URL>   # before merging
+npm run smoke -- https://aimformat.com    # once the deploy shows in Deployments
+```
+
+At the first failure, roll back: dashboard, `aimformat-landing`, Deployments,
+the previous version's row menu, Rollback (instant). Then revert the merge on
+`main`, so the next push does not deploy it again. Preview URLs are on in the
+dashboard and in [`wrangler.jsonc`](wrangler.jsonc) (`preview_urls`), which
+`wrangler deploy` re-applies on every deploy.
 
 One-time for manual deploys: Node 20+, `npm install`, and `npx wrangler login` (browser OAuth;
 token stored in `~/.wrangler`, auto-refreshes). Workers Builds wiring, if it ever needs redoing:

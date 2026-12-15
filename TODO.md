@@ -3,11 +3,11 @@
 Deferred deliberately; revisit before (or at) launch.
 
 ## Before sharing widely
-- [x] **OG image.** Done (2026-07-08). `src/app/opengraph-image.tsx` renders a
-  letterpress card in the site palette via `next/og` (shared renderer in
-  `src/lib/og.tsx`; brand fonts vendored under `public/og-fonts/`). Next wires
-  it into `og:image` automatically; Twitter uses it via the `og:image` fallback
-  for `summary_large_image`. Metadata/canonical URL also moved to `aimformat.com`.
+- [x] **OG image.** Done (2026-07-08), drawn per request by
+  `opengraph-image.tsx` routes until 2026-12-15, when they answered 500 on
+  Workers and a fix that drew them per request took the site down. Since then
+  every card is a static PNG in `public/og/`, drawn by `npm run og` (README,
+  Share cards). Metadata/canonical URL also moved to `aimformat.com`.
 - [ ] **Buttondown.** Create the list, set `BUTTONDOWN_API_KEY` as a **Cloudflare
   Worker secret** (`npx wrangler secret put BUTTONDOWN_API_KEY`; the API route refuses
   to run in production without it — the live form won't work until it's set), and confirm

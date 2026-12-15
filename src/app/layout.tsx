@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Newsreader } from "next/font/google";
-import { SITE_URL } from "@/lib/meta";
+import { SITE_URL } from "@/lib/site";
+import { ogImages } from "@/lib/og";
 import { PALETTE } from "@/lib/palette";
 import "./globals.css";
 
@@ -49,12 +50,14 @@ export const metadata: Metadata = {
     description:
       "An open file format where humans and AI agents co-author the same rich document. Every change proposed, reviewed, and tracked. Valid HTML5 + Tailwind. MIT. By Tndm.",
     siteName: ".aim",
+    images: ogImages("home"),
   },
   twitter: {
     card: "summary_large_image",
     title: ".aim: the open document format for the AI era",
     description:
       "Markdown for the age of agents, finally with layout. Valid HTML5 + Tailwind, stable chunks, slides, and native three-lane track changes. Open source, MIT. By Tndm.",
+    images: ogImages("home"),
   },
   robots: { index: true, follow: true },
 };
