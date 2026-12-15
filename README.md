@@ -144,11 +144,14 @@ npm run smoke -- https://aimformat.com    # after a deploy: GitHub Actions runs 
 [`scripts/after-deploy.sh`](scripts/after-deploy.sh)). It waits for the
 Workers Builds check on the commit and for that version to be the active
 deployment at 100%, gives the rollout a minute, runs the smoke test against
-https://aimformat.com, and at the first failure rolls back to the previous version
-with `wrangler rollback`. A red "After deploy" run means production was rolled
+https://aimformat.com, and at the first failure rolls back with `wrangler rollback`, trying
+the earlier versions newest first (at most two) until one passes the smoke
+test; if none does, the cause is probably outside the deploy, so it puts the
+new version back. A red "After deploy" run means production was rolled
 back, or needs a look; GitHub emails the pusher. After a rollback, revert the
 merge on `main`, or the next push deploys it again. To prove the Cloudflare
-token still works, run the workflow by hand with mode `check`. It reads the
+token can still read the deployments, run the workflow by hand with mode
+`check` (its Edit permission is first used by a real rollback). It reads the
 secrets `CLOUDFLARE_API_TOKEN` (an API token with Workers Scripts: Edit on the
 account, no expiry) and `CLOUDFLARE_ACCOUNT_ID`.
 

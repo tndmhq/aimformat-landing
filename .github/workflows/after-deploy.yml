@@ -4,7 +4,8 @@
 # rolled back or needs a look; GitHub emails the pusher.
 #
 # Run it by hand (Actions, "After deploy", Run workflow) with mode "check" to
-# prove the Cloudflare token still works.
+# prove the Cloudflare token can still read the deployments (its Edit
+# permission is first used by a real rollback).
 name: After deploy
 
 on:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check: only test the Cloudflare token. guard: wait for the latest commit's deploy, smoke it, roll back on failure."
+        description: "check: prove the Cloudflare token can read the deployments. guard: wait for the latest commit's deploy, smoke it, roll back on failure."
         type: choice
         options: [check, guard]
         default: check
@@ -22,14 +23,16 @@ permissions:
   contents: read
   checks: read
 
+# Guards run one at a time, in push order. A manual check gets its own group,
+# so it never replaces a guard waiting its turn.
 concurrency:
-  group: after-deploy
+  group: after-deploy-${{ inputs.mode || 'guard' }}
   cancel-in-progress: false
 
 jobs:
   after-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       # Per-repo values; the rest of this file matches the other landing repo.
       WORKER: aimformat-landing
